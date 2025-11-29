@@ -11,10 +11,11 @@ import {
   TableRow,
   TableFooter,
 } from "@/components/ui/table";
-import { Plus, UserPlus, Trash2 } from "lucide-react";
+import { Plus, UserPlus, Trash2, DollarSign } from "lucide-react";
 
 interface HandData {
   id: string;
+  type: "hand" | "buy-in";
   results: Record<string, number>;
 }
 
@@ -23,6 +24,8 @@ export default function PokerLedger() {
   const [hands, setHands] = useState<HandData[]>([]);
   const [buyIns, setBuyIns] = useState<Record<string, number>>({});
   const [newPlayerName, setNewPlayerName] = useState("");
+  const [universalBuyIn, setUniversalBuyIn] = useState("");
+  const [sessionStartTime] = useState<Date>(new Date());
 
   const addPlayer = useCallback(() => {
     const trimmedName = newPlayerName.trim();
@@ -58,6 +61,7 @@ export default function PokerLedger() {
   const addHand = useCallback(() => {
     const newHand: HandData = {
       id: crypto.randomUUID(),
+      type: "hand",
       results: players.reduce(
         (acc, player) => {
           acc[player] = 0;
@@ -69,6 +73,21 @@ export default function PokerLedger() {
     setHands((prev) => [...prev, newHand]);
   }, [players]);
 
+  const addTopUp = useCallback(() => {
+    const newTopUp: HandData = {
+      id: crypto.randomUUID(),
+      type: "buy-in",
+      results: players.reduce(
+        (acc, player) => {
+          acc[player] = 0;
+          return acc;
+        },
+        {} as Record<string, number>
+      ),
+    };
+    setHands((prev) => [...prev, newTopUp]);
+  }, [players]);
+
   const removeHand = useCallback((handId: string) => {
     setHands((prev) => prev.filter((h) => h.id !== handId));
   }, []);
@@ -77,6 +96,17 @@ export default function PokerLedger() {
     const numValue = value === "" ? 0 : parseFloat(value) || 0;
     setBuyIns((prev) => ({ ...prev, [player]: numValue }));
   }, []);
+
+  const setAllBuyIns = useCallback(() => {
+    const numValue = universalBuyIn === "" ? 0 : parseFloat(universalBuyIn) || 0;
+    setBuyIns((prev) => {
+      const newBuyIns = { ...prev };
+      players.forEach((player) => {
+        newBuyIns[player] = numValue;
+      });
+      return newBuyIns;
+    });
+  }, [universalBuyIn, players]);
 
   const updateHandResult = useCallback(
     (handId: string, player: string, value: string) => {
@@ -92,6 +122,10 @@ export default function PokerLedger() {
     []
   );
 
+  const calculateRowBalance = useCallback((hand: HandData): number => {
+    return Object.values(hand.results).reduce((sum, val) => sum + val, 0);
+  }, []);
+
   const calculateTotal = useCallback(
     (player: string): number => {
       const buyIn = buyIns[player] || 0;
@@ -104,10 +138,45 @@ export default function PokerLedger() {
     [buyIns, hands]
   );
 
+  const calculateNetProfitLoss = useCallback(
+    (player: string): number => {
+      return hands
+        .filter((hand) => hand.type === "hand")
+        .reduce((sum, hand) => sum + (hand.results[player] || 0), 0);
+    },
+    [hands]
+  );
+
   const handleKeyPress = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
       addPlayer();
     }
+  };
+
+  const handleUniversalBuyInKeyPress = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") {
+      setAllBuyIns();
+    }
+  };
+
+  const formatTimestamp = (date: Date): string => {
+    return date.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
+  const getHandLabel = (hand: HandData, index: number): string => {
+    if (hand.type === "buy-in") {
+      return "Buy-In (Top-up)";
+    }
+    const handNumber = hands
+      .slice(0, index + 1)
+      .filter((h) => h.type === "hand").length;
+    return `Hand ${handNumber}`;
   };
 
   return (
@@ -118,6 +187,12 @@ export default function PokerLedger() {
             <CardTitle className="text-xl md:text-2xl font-semibold">
               Poker Hand Tracker
             </CardTitle>
+            <p
+              className="text-sm text-muted-foreground"
+              data-testid="text-session-timestamp"
+            >
+              Game Session: {formatTimestamp(sessionStartTime)}
+            </p>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex flex-col sm:flex-row gap-3">
@@ -140,16 +215,54 @@ export default function PokerLedger() {
                   Add Player
                 </Button>
               </div>
-              <Button
-                onClick={addHand}
-                disabled={players.length === 0}
-                variant="secondary"
-                data-testid="button-add-hand"
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Add Hand
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  onClick={addHand}
+                  disabled={players.length === 0}
+                  variant="secondary"
+                  data-testid="button-add-hand"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Add Hand
+                </Button>
+                <Button
+                  onClick={addTopUp}
+                  disabled={players.length === 0}
+                  variant="outline"
+                  data-testid="button-add-topup"
+                >
+                  <DollarSign className="w-4 h-4 mr-2" />
+                  Add Top-up
+                </Button>
+              </div>
             </div>
+
+            {players.length > 0 && (
+              <div className="flex flex-col sm:flex-row gap-2 items-start sm:items-center pt-2 border-t">
+                <span className="text-sm font-medium text-muted-foreground">
+                  Set All Buy-ins:
+                </span>
+                <div className="flex gap-2">
+                  <Input
+                    type="number"
+                    placeholder="Amount"
+                    value={universalBuyIn}
+                    onChange={(e) => setUniversalBuyIn(e.target.value)}
+                    onKeyPress={handleUniversalBuyInKeyPress}
+                    className="w-32 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    data-testid="input-universal-buyin"
+                  />
+                  <Button
+                    onClick={setAllBuyIns}
+                    variant="secondary"
+                    size="default"
+                    data-testid="button-set-all-buyins"
+                  >
+                    Set
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -159,7 +272,7 @@ export default function PokerLedger() {
               <Table>
                 <TableHeader>
                   <TableRow className="bg-muted/50">
-                    <TableHead className="w-24 font-semibold text-foreground">
+                    <TableHead className="w-32 font-semibold text-foreground">
                       Hand
                     </TableHead>
                     {players.map((player) => (
@@ -186,6 +299,9 @@ export default function PokerLedger() {
                         </div>
                       </TableHead>
                     ))}
+                    <TableHead className="w-24 font-semibold text-foreground text-right">
+                      Balance
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -203,41 +319,64 @@ export default function PokerLedger() {
                         />
                       </TableCell>
                     ))}
+                    <TableCell className="text-right text-muted-foreground">
+                      —
+                    </TableCell>
                   </TableRow>
-                  {hands.map((hand, index) => (
-                    <TableRow key={hand.id}>
-                      <TableCell className="font-medium">
-                        <div className="flex items-center justify-between gap-2">
-                          <span data-testid={`text-hand-number-${index + 1}`}>
-                            Hand {index + 1}
-                          </span>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-6 w-6 opacity-60 hover:opacity-100"
-                            onClick={() => removeHand(hand.id)}
-                            data-testid={`button-remove-hand-${index + 1}`}
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                      {players.map((player) => (
-                        <TableCell key={player} className="p-1">
-                          <Input
-                            type="number"
-                            value={hand.results[player] || ""}
-                            onChange={(e) =>
-                              updateHandResult(hand.id, player, e.target.value)
-                            }
-                            placeholder="0"
-                            className="text-right h-8 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                            data-testid={`input-hand-${index + 1}-${player}`}
-                          />
+                  {hands.map((hand, index) => {
+                    const balance = calculateRowBalance(hand);
+                    const isHand = hand.type === "hand";
+                    return (
+                      <TableRow
+                        key={hand.id}
+                        className={!isHand ? "bg-accent/20" : ""}
+                      >
+                        <TableCell className="font-medium">
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              data-testid={`text-row-label-${index}`}
+                              className={!isHand ? "text-muted-foreground" : ""}
+                            >
+                              {getHandLabel(hand, index)}
+                            </span>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-6 w-6 opacity-60 hover:opacity-100"
+                              onClick={() => removeHand(hand.id)}
+                              data-testid={`button-remove-row-${index}`}
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </Button>
+                          </div>
                         </TableCell>
-                      ))}
-                    </TableRow>
-                  ))}
+                        {players.map((player) => (
+                          <TableCell key={player} className="p-1">
+                            <Input
+                              type="number"
+                              value={hand.results[player] || ""}
+                              onChange={(e) =>
+                                updateHandResult(hand.id, player, e.target.value)
+                              }
+                              placeholder="0"
+                              className="text-right h-8 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                              data-testid={`input-row-${index}-${player}`}
+                            />
+                          </TableCell>
+                        ))}
+                        <TableCell
+                          className={`text-right tabular-nums font-medium ${
+                            isHand && balance !== 0
+                              ? "text-red-600 dark:text-red-400"
+                              : "text-muted-foreground"
+                          }`}
+                          data-testid={`text-balance-${index}`}
+                        >
+                          {isHand ? balance.toFixed(2) : "—"}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
                 <TableFooter>
                   <TableRow className="bg-muted/70 font-semibold">
@@ -261,6 +400,34 @@ export default function PokerLedger() {
                         </TableCell>
                       );
                     })}
+                    <TableCell className="text-right text-muted-foreground">
+                      —
+                    </TableCell>
+                  </TableRow>
+                  <TableRow className="bg-muted/50 font-semibold">
+                    <TableCell>Net Profit/Loss</TableCell>
+                    {players.map((player) => {
+                      const netProfitLoss = calculateNetProfitLoss(player);
+                      return (
+                        <TableCell
+                          key={player}
+                          className={`text-right tabular-nums ${
+                            netProfitLoss > 0
+                              ? "text-green-600 dark:text-green-400"
+                              : netProfitLoss < 0
+                                ? "text-red-600 dark:text-red-400"
+                                : ""
+                          }`}
+                          data-testid={`text-profit-loss-${player}`}
+                        >
+                          {netProfitLoss >= 0 ? "+" : ""}
+                          {netProfitLoss.toFixed(2)}
+                        </TableCell>
+                      );
+                    })}
+                    <TableCell className="text-right text-muted-foreground">
+                      —
+                    </TableCell>
                   </TableRow>
                 </TableFooter>
               </Table>

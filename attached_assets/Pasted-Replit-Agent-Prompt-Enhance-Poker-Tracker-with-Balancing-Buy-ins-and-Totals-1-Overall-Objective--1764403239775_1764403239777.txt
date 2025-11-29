@@ -1,0 +1,33 @@
+Replit Agent Prompt: Enhance Poker Tracker with Balancing, Buy-ins, and Totals
+1. Overall Objective
+You are adding several new features to the existing Poker Hand Tracker React application. The goal is to improve usability for the host by adding validation (row balancing), streamlining data entry (universal buy-in), allowing for mid-game top-ups (additional buy-in rows), and providing more summary data (net profit/loss and creation timestamp).
+2. Feature Breakdown & Implementation Details
+You will modify the existing React component to add the following five features:
+Feature 1: Row Balancing and Validation
+Logic: For each "Hand" row, calculate the sum of all player inputs in that row. In a zero-sum game, this total should be 0.
+Output:
+Add a new column to the table at the far right titled "Balance".
+In each hand row, display the calculated sum in this "Balance" column.
+Use conditional styling: If the sum is not 0, the text for the sum (e.g., -10) should be colored red. If the sum is 0, it should be the default text color.
+Feature 2: Universal Buy-in Field
+Logic: Create a single input field that can set the Buy-In value for all current players simultaneously.
+Output:
+Above the main table, add a new input field with a label like "Set All Buy-ins" and a "Set" button.
+When the user types a value and clicks "Set," update the buyIns state to apply this value to every player currently in the players array. The table's "Buy-In" row should update accordingly.
+Feature 3: Add Additional Buy-in Rows (Top-ups)
+Logic: Allow the host to insert new "Buy-In" rows into the table to represent players adding more money to their stack mid-game.
+Output:
+Add a new button near the "Add Hand" button labeled "Add Top-up".
+When clicked, this button should insert a new row into the hands array. This new row object should be distinguishable from a normal hand row (e.g., { type: 'buy-in', results: {} }).
+The rendered row should have the label "Buy-In (Top-up)" in the first column and have editable input fields for each player, just like a hand row. The values entered here should be included in the "Total Net" calculation.
+Feature 4: Creation Timestamp Header
+Logic: Capture the date and time when the component is first rendered and display it.
+Output:
+Above the main table, add a header element (e.g., <h2> or <p>).
+This header should display the creation timestamp, for example: "Game Session: Nov 29, 2025, 08:00 AM".
+Use useState to initialize the date on component mount so it doesn't change on re-renders. useState(new Date()).
+Feature 5: Net Profit/Loss Summary Row
+Logic: Calculate a new total for each player that shows their net result excluding their initial buy-in and any top-ups. This is their pure profit or loss.
+Output:
+Below the existing "Total Net" row in the table footer (<tfoot>), add a new row labeled "Net Profit/Loss".
+For each player's column, calculate and display the sum of their results from only the hand rows. Do not include any "Buy-In" or "Top-up" rows in this calculation. This total should also update in real-time.
