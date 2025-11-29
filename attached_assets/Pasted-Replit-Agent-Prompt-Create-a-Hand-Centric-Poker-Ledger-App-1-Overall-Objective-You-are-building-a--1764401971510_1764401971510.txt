@@ -1,0 +1,39 @@
+Replit Agent Prompt: Create a Hand-Centric Poker Ledger App
+1. Overall Objective
+You are building a new single-page web application from scratch called Poker Hand Tracker. The app's purpose is to allow a poker game host to track the financial results of a cash game on a hand-by-hand basis. The final output will be a table that shows player buy-ins, the results of each hand, and a running total of each player's net winnings.
+2. App Flow and Core Feature
+Since this is a new project, you will build the entire core feature on a single page. The user journey will be:
+The host opens the app.
+The host adds players by name. As each player is added, a new column appears for them in the main ledger table.
+The host enters the initial "Buy-In" amount for each player.
+After a hand is played, the host clicks "Add Hand" to create a new row in the ledger.
+The host then enters the amount each player won or lost for that specific hand.
+A "Total Net" row at the bottom automatically calculates and displays each player's current winnings or losses in real-time.
+3. Helpful Context
+User Problem: Game hosts want a detailed digital record of a poker session. Tracking only the final cash-out amount is not enough; they want to see the financial outcome of every single hand to understand the flow of the game.
+User Story: "As a poker game host, I want to build a table by adding players and hands, so that I can input the results of each hand and see a live-calculated total of everyone's winnings and losses."
+Aesthetics: The design must be clean, utilitarian, and pragmatic. The layout should be inspired by a simple spreadsheet, like the provided reference image. Prioritize functional clarity over visual flair. Use a basic color palette and standard HTML elements.
+4. Specific Outputs, Constraints, and Implementation Notes
+Outputs:
+Create a new React web application using create-react-app or a similar standard setup.
+The project should contain a single primary component that renders the entire interface on one page.
+The final rendered page must include:
+An input field labeled "Player Name" and an "Add Player" button.
+A button labeled "Add Hand".
+A main ledger table structured exactly like the reference image.
+A "Total Net" row at the very bottom of the table.
+Constraints & Implementation:
+Technology: Use React with functional components and hooks (useState, useEffect). Use plain CSS for styling—do not use component libraries like Material-UI or styling frameworks like Tailwind CSS.
+Data Structure:
+Manage player names in a state array: const [players, setPlayers] = useState([]);
+Manage hand data in a state array of objects: const [hands, setHands] = useState([]);
+Manage buy-in data in a state object: const [buyIns, setBuyIns] = useState({});
+Table Structure (Matrix Layout):
+Columns are Players: The table's columns should be dynamically generated from the players state array. The first column is static ("Hand").
+Rows are Hands: The table's rows should be dynamically generated from the hands state array, plus a static "Buy-In" row at the top.
+Component Logic:
+Add Player: Clicking the "Add Player" button adds the name from the input field to the players array and adds a new key for that player to the buyIns object. This should dynamically render a new column in the table.
+Add Hand: Clicking the "Add Hand" button adds a new object to the hands array. This should dynamically render a new row in the table with editable input fields for each player.
+Data Entry: All numerical cells (Buy-Ins and hand results) must be <input type="number" /> fields.
+Live Totals: Create a <tfoot> row labeled "Total Net". For each player, this row must display the live-calculated sum of their Buy-In amount plus their results from all hands. This calculation must run and update the UI instantly whenever any input value in that player's column is changed.
+Styling: Use simple CSS to create the table borders and padding to match the clean, grid-like appearance of the reference image. Ensure the layout is intuitive and the input fields are easy to use.
