@@ -21,7 +21,12 @@ import {
   TableRow,
   TableFooter,
 } from "@/components/ui/table";
-import { Plus, UserPlus, Trash2, DollarSign, ArrowLeft, Save, CheckCircle, Pause, Edit2, Home } from "lucide-react";
+import { Plus, UserPlus, Trash2, DollarSign, ArrowLeft, Save, CheckCircle, Pause, Edit2, Home, ChevronUp } from "lucide-react";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { HandData, GameState, GameSessionWithData, SessionStatus } from "@shared/schema";
@@ -50,6 +55,7 @@ export default function PokerLedger({ sessionId: propSessionId, params: routePar
   const [sessionStatus, setSessionStatus] = useState<SessionStatus>("active");
   const [isInitialized, setIsInitialized] = useState(!sessionId);
   const [mobilePlayerDialogOpen, setMobilePlayerDialogOpen] = useState(false);
+  const [mobileSavePopoverOpen, setMobileSavePopoverOpen] = useState(false);
 
   const { data: existingSession, isLoading } = useQuery<GameSessionWithData>({
     queryKey: ["/api/games", sessionId],
@@ -330,6 +336,9 @@ export default function PokerLedger({ sessionId: propSessionId, params: routePar
 
   const canSaveGame = players.length > 0;
   const isCompleted = sessionStatus === "completed";
+  const hasInitialBuyInsSet = useMemo(() => {
+    return players.some(player => (buyIns[player] || 0) > 0);
+  }, [players, buyIns]);
 
   const handleSaveAndPause = () => {
     const title = sessionTitle.trim() || `Game ${formatTimestamp(sessionStartTime)}`;
@@ -526,7 +535,7 @@ export default function PokerLedger({ sessionId: propSessionId, params: routePar
                 </div>
               </div>
 
-              {players.length > 0 && (
+              {players.length > 0 && !hasInitialBuyInsSet && (
                 <div className="flex flex-col sm:flex-row gap-2 items-start sm:items-center pt-2 border-t">
                   <span className="text-sm font-medium text-muted-foreground">
                     Set All Buy-ins:
@@ -562,13 +571,13 @@ export default function PokerLedger({ sessionId: propSessionId, params: routePar
               <Table>
                 <TableHeader>
                   <TableRow className="bg-muted/50">
-                    <TableHead className="w-32 font-semibold text-foreground">
+                    <TableHead className="w-16 font-semibold text-foreground">
                       Hand
                     </TableHead>
                     {players.map((player) => (
                       <TableHead
                         key={player}
-                        className="min-w-32 font-semibold text-foreground"
+                        className="min-w-16 font-semibold text-foreground"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span
@@ -591,7 +600,7 @@ export default function PokerLedger({ sessionId: propSessionId, params: routePar
                         </div>
                       </TableHead>
                     ))}
-                    <TableHead className="w-24 font-semibold text-foreground text-right">
+                    <TableHead className="w-12 font-semibold text-foreground text-right">
                       Balance
                     </TableHead>
                   </TableRow>
@@ -843,17 +852,55 @@ export default function PokerLedger({ sessionId: propSessionId, params: routePar
               <span className="text-[10px]">Top-up</span>
             </Button>
             
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={handleSaveAndPause}
-              disabled={!canSaveGame || createSessionMutation.isPending || updateSessionMutation.isPending}
-              className="h-11 w-11 flex flex-col gap-0.5"
-              data-testid="mobile-button-save"
-            >
-              <Save className="w-5 h-5" />
-              <span className="text-[10px]">Save</span>
-            </Button>
+            <Popover open={mobileSavePopoverOpen} onOpenChange={setMobileSavePopoverOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  disabled={!canSaveGame || createSessionMutation.isPending || updateSessionMutation.isPending || completeSessionMutation.isPending}
+                  className="h-11 w-11 flex flex-col gap-0.5"
+                  data-testid="mobile-button-save"
+                >
+                  <Save className="w-5 h-5" />
+                  <span className="text-[10px]">Save</span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent 
+                side="top" 
+                align="end" 
+                className="w-48 p-2"
+                data-testid="mobile-save-popover"
+              >
+                <div className="flex flex-col gap-1">
+                  <Button
+                    variant="ghost"
+                    className="w-full justify-start gap-2"
+                    onClick={() => {
+                      setMobileSavePopoverOpen(false);
+                      handleSaveAndPause();
+                    }}
+                    disabled={createSessionMutation.isPending || updateSessionMutation.isPending}
+                    data-testid="mobile-button-pause"
+                  >
+                    <Pause className="w-4 h-4" />
+                    Save & Pause
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="w-full justify-start gap-2"
+                    onClick={() => {
+                      setMobileSavePopoverOpen(false);
+                      handleComplete();
+                    }}
+                    disabled={createSessionMutation.isPending || updateSessionMutation.isPending || completeSessionMutation.isPending}
+                    data-testid="mobile-button-complete"
+                  >
+                    <CheckCircle className="w-4 h-4" />
+                    Complete Session
+                  </Button>
+                </div>
+              </PopoverContent>
+            </Popover>
           </div>
         </div>
       )}
