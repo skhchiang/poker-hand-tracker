@@ -4,6 +4,13 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -14,7 +21,7 @@ import {
   TableRow,
   TableFooter,
 } from "@/components/ui/table";
-import { Plus, UserPlus, Trash2, DollarSign, ArrowLeft, Save, CheckCircle, Pause, Edit2 } from "lucide-react";
+import { Plus, UserPlus, Trash2, DollarSign, ArrowLeft, Save, CheckCircle, Pause, Edit2, Home } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { HandData, GameState, GameSessionWithData, SessionStatus } from "@shared/schema";
@@ -42,6 +49,7 @@ export default function PokerLedger({ sessionId: propSessionId, params: routePar
   const [currentSessionId, setCurrentSessionId] = useState<number | undefined>(sessionId);
   const [sessionStatus, setSessionStatus] = useState<SessionStatus>("active");
   const [isInitialized, setIsInitialized] = useState(!sessionId);
+  const [mobilePlayerDialogOpen, setMobilePlayerDialogOpen] = useState(false);
 
   const { data: existingSession, isLoading } = useQuery<GameSessionWithData>({
     queryKey: ["/api/games", sessionId],
@@ -396,7 +404,7 @@ export default function PokerLedger({ sessionId: propSessionId, params: routePar
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 md:p-8">
+    <div className="min-h-screen bg-background p-4 md:p-8 pb-24 md:pb-8">
       <div className="max-w-6xl mx-auto space-y-6">
         <Card>
           <CardHeader className="pb-4">
@@ -445,13 +453,13 @@ export default function PokerLedger({ sessionId: propSessionId, params: routePar
               </div>
               <div className="flex flex-wrap gap-2">
                 <Link href="/">
-                  <Button variant="ghost" data-testid="button-back-home">
+                  <Button variant="ghost" className={!isCompleted ? "hidden md:inline-flex" : ""} data-testid="button-back-home">
                     <ArrowLeft className="w-4 h-4 mr-2" />
                     Back
                   </Button>
                 </Link>
                 {!isCompleted && (
-                  <>
+                  <div className="hidden md:flex gap-2">
                     <Button
                       variant="outline"
                       onClick={handleSaveAndPause}
@@ -469,14 +477,14 @@ export default function PokerLedger({ sessionId: propSessionId, params: routePar
                       <CheckCircle className="w-4 h-4 mr-2" />
                       Complete Session
                     </Button>
-                  </>
+                  </div>
                 )}
               </div>
             </div>
           </CardHeader>
           {!isCompleted && (
             <CardContent className="space-y-4">
-              <div className="flex flex-col sm:flex-row gap-3">
+              <div className="hidden md:flex flex-col sm:flex-row gap-3">
                 <div className="flex-1 flex gap-2">
                   <Input
                     type="text"
@@ -748,6 +756,107 @@ export default function PokerLedger({ sessionId: propSessionId, params: routePar
           </Card>
         )}
       </div>
+
+      {!isCompleted && (
+        <div 
+          className="fixed bottom-0 left-0 right-0 md:hidden bg-background border-t border-border shadow-lg z-50"
+          data-testid="mobile-bottom-nav"
+        >
+          <div className="flex items-center justify-around h-16 px-2 gap-1">
+            <Link href="/">
+              <Button 
+                variant="ghost" 
+                size="icon"
+                className="h-11 w-11 flex flex-col gap-0.5"
+                data-testid="mobile-button-home"
+              >
+                <Home className="w-5 h-5" />
+                <span className="text-[10px]">Home</span>
+              </Button>
+            </Link>
+            
+            <Dialog open={mobilePlayerDialogOpen} onOpenChange={setMobilePlayerDialogOpen}>
+              <DialogTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-11 w-11 flex flex-col gap-0.5"
+                  data-testid="mobile-button-add-player"
+                >
+                  <UserPlus className="w-5 h-5" />
+                  <span className="text-[10px]">Player</span>
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="w-[90vw] max-w-sm">
+                <DialogHeader>
+                  <DialogTitle>Add Player</DialogTitle>
+                </DialogHeader>
+                <div className="flex flex-col gap-4 pt-2">
+                  <Input
+                    type="text"
+                    placeholder="Player Name"
+                    value={newPlayerName}
+                    onChange={(e) => setNewPlayerName(e.target.value)}
+                    onKeyPress={(e) => {
+                      if (e.key === "Enter" && newPlayerName.trim()) {
+                        addPlayer();
+                        setMobilePlayerDialogOpen(false);
+                      }
+                    }}
+                    autoFocus
+                    data-testid="mobile-input-player-name"
+                  />
+                  <Button
+                    onClick={() => {
+                      addPlayer();
+                      setMobilePlayerDialogOpen(false);
+                    }}
+                    disabled={!newPlayerName.trim()}
+                    data-testid="mobile-confirm-add-player"
+                  >
+                    <UserPlus className="w-4 h-4 mr-2" />
+                    Add Player
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+            
+            <Button
+              onClick={addHand}
+              disabled={players.length === 0}
+              className="h-14 w-14 rounded-full flex flex-col gap-0.5 -mt-4 shadow-md"
+              data-testid="mobile-button-add-hand"
+            >
+              <Plus className="w-6 h-6" />
+              <span className="text-[10px]">Hand</span>
+            </Button>
+            
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={addTopUp}
+              disabled={players.length === 0}
+              className="h-11 w-11 flex flex-col gap-0.5"
+              data-testid="mobile-button-add-topup"
+            >
+              <DollarSign className="w-5 h-5" />
+              <span className="text-[10px]">Top-up</span>
+            </Button>
+            
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleSaveAndPause}
+              disabled={!canSaveGame || createSessionMutation.isPending || updateSessionMutation.isPending}
+              className="h-11 w-11 flex flex-col gap-0.5"
+              data-testid="mobile-button-save"
+            >
+              <Save className="w-5 h-5" />
+              <span className="text-[10px]">Save</span>
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
