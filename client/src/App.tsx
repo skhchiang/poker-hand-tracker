@@ -7,11 +7,20 @@ import PokerLedger from "@/components/PokerLedger";
 import History from "@/pages/History";
 import GameDetail from "@/pages/GameDetail";
 
+function NewGame() {
+  return <PokerLedger />;
+}
+
+function EditSession({ params }: { params: { id: string } }) {
+  return <PokerLedger key={params.id} sessionId={parseInt(params.id, 10)} />;
+}
+
 function Router() {
   return (
     <Switch>
       <Route path="/" component={History} />
-      <Route path="/new" component={PokerLedger} />
+      <Route path="/new" component={NewGame} />
+      <Route path="/session/:id" component={EditSession} />
       <Route path="/game/:id" component={GameDetail} />
     </Switch>
   );

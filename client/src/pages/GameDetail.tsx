@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { useParams, Link } from "wouter";
+import { useParams, Link, useLocation } from "wouter";
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import {
   Table,
   TableBody,
@@ -13,16 +15,25 @@ import {
 } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeft, Calendar, Trophy } from "lucide-react";
-import type { GameSessionWithData, GameState, HandData } from "@shared/schema";
+import type { GameSessionWithData, GameState, HandData, SessionStatus } from "@shared/schema";
 
 export default function GameDetail() {
   const params = useParams<{ id: string }>();
+  const [, navigate] = useLocation();
   const gameId = parseInt(params.id || "0", 10);
 
   const { data: session, isLoading, error } = useQuery<GameSessionWithData>({
-    queryKey: [`/api/games/${gameId}`],
+    queryKey: ["/api/games", gameId],
     enabled: !isNaN(gameId) && gameId > 0,
   });
+
+  const isCompleted = session?.status === "completed";
+
+  useEffect(() => {
+    if (session && !isCompleted) {
+      navigate(`/session/${gameId}`);
+    }
+  }, [session, isCompleted, gameId, navigate]);
 
   const formatDate = (dateString: string | Date) => {
     const date = new Date(dateString);
@@ -108,6 +119,10 @@ export default function GameDetail() {
     );
   }
 
+  if (!isCompleted) {
+    return null;
+  }
+
   const gameState = getGameState();
   if (!gameState) {
     return (
@@ -135,9 +150,18 @@ export default function GameDetail() {
             </Button>
           </Link>
           <div>
-            <h1 className="text-2xl font-semibold" data-testid="text-game-title">
-              {session.title}
-            </h1>
+            <div className="flex items-center gap-3">
+              <h1 className="text-2xl font-semibold" data-testid="text-game-title">
+                {session.title}
+              </h1>
+              <Badge 
+                variant="secondary"
+                className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200"
+                data-testid="badge-status-completed"
+              >
+                Completed
+              </Badge>
+            </div>
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Calendar className="w-4 h-4" />
               <span data-testid="text-game-date">{formatDate(session.createdAt)}</span>

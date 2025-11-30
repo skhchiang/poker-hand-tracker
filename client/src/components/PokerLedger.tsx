@@ -1,8 +1,10 @@
-import { useState, useCallback, useMemo } from "react";
-import { Link } from "wouter";
+import { useState, useCallback, useMemo, useEffect } from "react";
+import { Link, useLocation, useParams } from "wouter";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -12,19 +14,123 @@ import {
   TableRow,
   TableFooter,
 } from "@/components/ui/table";
-import { Plus, UserPlus, Trash2, DollarSign, ArrowLeft } from "lucide-react";
-import SaveGameDialog from "@/components/SaveGameDialog";
-import type { HandData, GameState } from "@shared/schema";
+import { Plus, UserPlus, Trash2, DollarSign, ArrowLeft, Save, CheckCircle, Pause, Edit2 } from "lucide-react";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import type { HandData, GameState, GameSessionWithData, SessionStatus } from "@shared/schema";
 
-export default function PokerLedger() {
+interface PokerLedgerProps {
+  sessionId?: number;
+  params?: { id?: string };
+}
+
+export default function PokerLedger({ sessionId: propSessionId, params: routeParams }: PokerLedgerProps = {}) {
+  const hookParams = useParams<{ id?: string }>();
+  const params = routeParams || hookParams;
+  const sessionId = propSessionId ?? (params?.id ? parseInt(params.id, 10) : undefined);
+  const [, navigate] = useLocation();
+  const { toast } = useToast();
+  
   const [players, setPlayers] = useState<string[]>([]);
   const [hands, setHands] = useState<HandData[]>([]);
   const [buyIns, setBuyIns] = useState<Record<string, number>>({});
   const [newPlayerName, setNewPlayerName] = useState("");
   const [universalBuyIn, setUniversalBuyIn] = useState("");
-  const [sessionStartTime] = useState<Date>(new Date());
+  const [sessionStartTime, setSessionStartTime] = useState<Date>(new Date());
+  const [sessionTitle, setSessionTitle] = useState("");
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [currentSessionId, setCurrentSessionId] = useState<number | undefined>(sessionId);
+  const [sessionStatus, setSessionStatus] = useState<SessionStatus>("active");
+  const [isInitialized, setIsInitialized] = useState(!sessionId);
+
+  const { data: existingSession, isLoading } = useQuery<GameSessionWithData>({
+    queryKey: ["/api/games", sessionId],
+    enabled: !!sessionId,
+  });
+
+  useEffect(() => {
+    if (existingSession && existingSession.gameData) {
+      const state = existingSession.gameData.finalStateJson as GameState;
+      setPlayers(state.players || []);
+      setHands(state.hands || []);
+      setBuyIns(state.buyIns || {});
+      setSessionStartTime(new Date(state.sessionStartTime));
+      setSessionTitle(existingSession.title);
+      setCurrentSessionId(existingSession.id);
+      setSessionStatus(existingSession.status as SessionStatus);
+      setIsInitialized(true);
+    }
+  }, [existingSession]);
+
+  const createSessionMutation = useMutation({
+    mutationFn: async (data: { title: string; finalState: GameState }) => {
+      const response = await apiRequest("POST", "/api/games", data);
+      return response.json();
+    },
+    onSuccess: (session) => {
+      setCurrentSessionId(session.id);
+      queryClient.invalidateQueries({ queryKey: ["/api/games"] });
+      toast({
+        title: "Session Saved",
+        description: "Your game session has been saved.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Save Failed",
+        description: "Failed to save game session.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateSessionMutation = useMutation({
+    mutationFn: async (data: { title?: string; finalState?: GameState }) => {
+      const response = await apiRequest("PATCH", `/api/games/${currentSessionId}`, data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/games"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/games", currentSessionId] });
+      toast({
+        title: "Session Updated",
+        description: "Your game session has been updated.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Update Failed",
+        description: "Failed to update game session.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const completeSessionMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", `/api/games/${currentSessionId}/complete`);
+      return response.json();
+    },
+    onSuccess: () => {
+      setSessionStatus("completed");
+      queryClient.invalidateQueries({ queryKey: ["/api/games"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/games", currentSessionId] });
+      toast({
+        title: "Session Completed",
+        description: "The game session has been marked as complete. Final results are now visible.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Complete Failed",
+        description: "Failed to complete game session.",
+        variant: "destructive",
+      });
+    },
+  });
 
   const addPlayer = useCallback(() => {
+    if (sessionStatus === "completed") return;
     const trimmedName = newPlayerName.trim();
     if (trimmedName && !players.includes(trimmedName)) {
       setPlayers((prev) => [...prev, trimmedName]);
@@ -37,9 +143,10 @@ export default function PokerLedger() {
       );
       setNewPlayerName("");
     }
-  }, [newPlayerName, players]);
+  }, [newPlayerName, players, sessionStatus]);
 
   const removePlayer = useCallback((playerName: string) => {
+    if (sessionStatus === "completed") return;
     setPlayers((prev) => prev.filter((p) => p !== playerName));
     setBuyIns((prev) => {
       const newBuyIns = { ...prev };
@@ -53,9 +160,10 @@ export default function PokerLedger() {
         return { ...hand, results: newResults };
       })
     );
-  }, []);
+  }, [sessionStatus]);
 
   const addHand = useCallback(() => {
+    if (sessionStatus === "completed") return;
     const newHand: HandData = {
       id: crypto.randomUUID(),
       type: "hand",
@@ -68,9 +176,10 @@ export default function PokerLedger() {
       ),
     };
     setHands((prev) => [...prev, newHand]);
-  }, [players]);
+  }, [players, sessionStatus]);
 
   const addTopUp = useCallback(() => {
+    if (sessionStatus === "completed") return;
     const newTopUp: HandData = {
       id: crypto.randomUUID(),
       type: "buy-in",
@@ -83,18 +192,21 @@ export default function PokerLedger() {
       ),
     };
     setHands((prev) => [...prev, newTopUp]);
-  }, [players]);
+  }, [players, sessionStatus]);
 
   const removeHand = useCallback((handId: string) => {
+    if (sessionStatus === "completed") return;
     setHands((prev) => prev.filter((h) => h.id !== handId));
-  }, []);
+  }, [sessionStatus]);
 
   const updateBuyIn = useCallback((player: string, value: string) => {
+    if (sessionStatus === "completed") return;
     const numValue = value === "" ? 0 : parseFloat(value) || 0;
     setBuyIns((prev) => ({ ...prev, [player]: numValue }));
-  }, []);
+  }, [sessionStatus]);
 
   const setAllBuyIns = useCallback(() => {
+    if (sessionStatus === "completed") return;
     const numValue = universalBuyIn === "" ? 0 : parseFloat(universalBuyIn) || 0;
     setBuyIns((prev) => {
       const newBuyIns = { ...prev };
@@ -103,10 +215,11 @@ export default function PokerLedger() {
       });
       return newBuyIns;
     });
-  }, [universalBuyIn, players]);
+  }, [universalBuyIn, players, sessionStatus]);
 
   const updateHandResult = useCallback(
     (handId: string, player: string, value: string) => {
+      if (sessionStatus === "completed") return;
       const numValue = value === "" ? 0 : parseFloat(value) || 0;
       setHands((prev) =>
         prev.map((hand) =>
@@ -116,7 +229,7 @@ export default function PokerLedger() {
         )
       );
     },
-    []
+    [sessionStatus]
   );
 
   const calculateRowBalance = useCallback((hand: HandData): number => {
@@ -153,6 +266,18 @@ export default function PokerLedger() {
   const handleUniversalBuyInKeyPress = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
       setAllBuyIns();
+    }
+  };
+
+  const handleTitleKeyPress = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") {
+      setIsEditingTitle(false);
+      if (currentSessionId && sessionTitle.trim()) {
+        updateSessionMutation.mutate({ title: sessionTitle.trim() });
+      }
+    }
+    if (e.key === "Escape") {
+      setIsEditingTitle(false);
     }
   };
 
@@ -196,6 +321,79 @@ export default function PokerLedger() {
   }, [players, buyIns, hands, sessionStartTime, calculateTotal, calculateNetProfitLoss]);
 
   const canSaveGame = players.length > 0;
+  const isCompleted = sessionStatus === "completed";
+
+  const handleSaveAndPause = () => {
+    const title = sessionTitle.trim() || `Game ${formatTimestamp(sessionStartTime)}`;
+    
+    if (currentSessionId) {
+      updateSessionMutation.mutate({ title, finalState: gameState }, {
+        onSuccess: () => navigate("/"),
+      });
+    } else {
+      createSessionMutation.mutate({ title, finalState: gameState }, {
+        onSuccess: () => navigate("/"),
+      });
+    }
+  };
+
+  const handleComplete = () => {
+    if (!currentSessionId) {
+      const title = sessionTitle.trim() || `Game ${formatTimestamp(sessionStartTime)}`;
+      createSessionMutation.mutate({ title, finalState: gameState }, {
+        onSuccess: (session) => {
+          setCurrentSessionId(session.id);
+          setTimeout(() => {
+            completeSessionMutation.mutate();
+          }, 100);
+        },
+      });
+    } else {
+      const title = sessionTitle.trim() || `Game ${formatTimestamp(sessionStartTime)}`;
+      updateSessionMutation.mutate({ title, finalState: gameState }, {
+        onSuccess: () => {
+          completeSessionMutation.mutate();
+        },
+      });
+    }
+  };
+
+  if (sessionId && isLoading) {
+    return (
+      <div className="min-h-screen bg-background p-4 md:p-8">
+        <div className="max-w-6xl mx-auto space-y-6">
+          <Card>
+            <CardHeader>
+              <Skeleton className="h-8 w-64" />
+              <Skeleton className="h-4 w-48" />
+            </CardHeader>
+            <CardContent>
+              <Skeleton className="h-32 w-full" />
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
+  }
+
+  if (sessionId && !existingSession && isInitialized === false) {
+    return (
+      <div className="min-h-screen bg-background p-4 md:p-8">
+        <div className="max-w-6xl mx-auto space-y-6">
+          <Card>
+            <CardContent className="py-12 text-center">
+              <p className="text-muted-foreground">Game session not found.</p>
+              <Link href="/">
+                <Button className="mt-4" data-testid="button-go-home">
+                  Go Home
+                </Button>
+              </Link>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background p-4 md:p-8">
@@ -203,98 +401,151 @@ export default function PokerLedger() {
         <Card>
           <CardHeader className="pb-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div>
-                <CardTitle className="text-xl md:text-2xl font-semibold">
-                  Poker Hand Tracker
-                </CardTitle>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  {isEditingTitle && !isCompleted ? (
+                    <Input
+                      type="text"
+                      value={sessionTitle}
+                      onChange={(e) => setSessionTitle(e.target.value)}
+                      onKeyDown={handleTitleKeyPress}
+                      onBlur={() => {
+                        setIsEditingTitle(false);
+                        if (currentSessionId && sessionTitle.trim()) {
+                          updateSessionMutation.mutate({ title: sessionTitle.trim() });
+                        }
+                      }}
+                      placeholder="Enter session title..."
+                      className="text-xl md:text-2xl font-semibold h-auto py-1"
+                      autoFocus
+                      data-testid="input-session-title"
+                    />
+                  ) : (
+                    <CardTitle 
+                      className="text-xl md:text-2xl font-semibold cursor-pointer flex items-center gap-2"
+                      onClick={() => !isCompleted && setIsEditingTitle(true)}
+                      data-testid="text-session-title"
+                    >
+                      {sessionTitle || "Poker Hand Tracker"}
+                      {!isCompleted && <Edit2 className="w-4 h-4 text-muted-foreground" />}
+                    </CardTitle>
+                  )}
+                </div>
                 <p
                   className="text-sm text-muted-foreground"
                   data-testid="text-session-timestamp"
                 >
                   Game Session: {formatTimestamp(sessionStartTime)}
+                  {isCompleted && (
+                    <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
+                      Completed
+                    </span>
+                  )}
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Link href="/">
                   <Button variant="ghost" data-testid="button-back-home">
                     <ArrowLeft className="w-4 h-4 mr-2" />
                     Back
                   </Button>
                 </Link>
-                <SaveGameDialog gameState={gameState} disabled={!canSaveGame} />
+                {!isCompleted && (
+                  <>
+                    <Button
+                      variant="outline"
+                      onClick={handleSaveAndPause}
+                      disabled={!canSaveGame || createSessionMutation.isPending || updateSessionMutation.isPending}
+                      data-testid="button-save-pause"
+                    >
+                      <Pause className="w-4 h-4 mr-2" />
+                      Save & Pause
+                    </Button>
+                    <Button
+                      onClick={handleComplete}
+                      disabled={!canSaveGame || createSessionMutation.isPending || updateSessionMutation.isPending || completeSessionMutation.isPending}
+                      data-testid="button-complete-session"
+                    >
+                      <CheckCircle className="w-4 h-4 mr-2" />
+                      Complete Session
+                    </Button>
+                  </>
+                )}
               </div>
             </div>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex flex-col sm:flex-row gap-3">
-              <div className="flex-1 flex gap-2">
-                <Input
-                  type="text"
-                  placeholder="Player Name"
-                  value={newPlayerName}
-                  onChange={(e) => setNewPlayerName(e.target.value)}
-                  onKeyPress={handleKeyPress}
-                  className="flex-1"
-                  data-testid="input-player-name"
-                />
-                <Button
-                  onClick={addPlayer}
-                  disabled={!newPlayerName.trim()}
-                  data-testid="button-add-player"
-                >
-                  <UserPlus className="w-4 h-4 mr-2" />
-                  Add Player
-                </Button>
-              </div>
-              <div className="flex gap-2">
-                <Button
-                  onClick={addHand}
-                  disabled={players.length === 0}
-                  variant="secondary"
-                  data-testid="button-add-hand"
-                >
-                  <Plus className="w-4 h-4 mr-2" />
-                  Add Hand
-                </Button>
-                <Button
-                  onClick={addTopUp}
-                  disabled={players.length === 0}
-                  variant="outline"
-                  data-testid="button-add-topup"
-                >
-                  <DollarSign className="w-4 h-4 mr-2" />
-                  Add Top-up
-                </Button>
-              </div>
-            </div>
-
-            {players.length > 0 && (
-              <div className="flex flex-col sm:flex-row gap-2 items-start sm:items-center pt-2 border-t">
-                <span className="text-sm font-medium text-muted-foreground">
-                  Set All Buy-ins:
-                </span>
-                <div className="flex gap-2">
+          {!isCompleted && (
+            <CardContent className="space-y-4">
+              <div className="flex flex-col sm:flex-row gap-3">
+                <div className="flex-1 flex gap-2">
                   <Input
-                    type="number"
-                    placeholder="Amount"
-                    value={universalBuyIn}
-                    onChange={(e) => setUniversalBuyIn(e.target.value)}
-                    onKeyPress={handleUniversalBuyInKeyPress}
-                    className="w-32 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                    data-testid="input-universal-buyin"
+                    type="text"
+                    placeholder="Player Name"
+                    value={newPlayerName}
+                    onChange={(e) => setNewPlayerName(e.target.value)}
+                    onKeyPress={handleKeyPress}
+                    className="flex-1"
+                    data-testid="input-player-name"
                   />
                   <Button
-                    onClick={setAllBuyIns}
-                    variant="secondary"
-                    size="default"
-                    data-testid="button-set-all-buyins"
+                    onClick={addPlayer}
+                    disabled={!newPlayerName.trim()}
+                    data-testid="button-add-player"
                   >
-                    Set
+                    <UserPlus className="w-4 h-4 mr-2" />
+                    Add Player
+                  </Button>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    onClick={addHand}
+                    disabled={players.length === 0}
+                    variant="secondary"
+                    data-testid="button-add-hand"
+                  >
+                    <Plus className="w-4 h-4 mr-2" />
+                    Add Hand
+                  </Button>
+                  <Button
+                    onClick={addTopUp}
+                    disabled={players.length === 0}
+                    variant="outline"
+                    data-testid="button-add-topup"
+                  >
+                    <DollarSign className="w-4 h-4 mr-2" />
+                    Add Top-up
                   </Button>
                 </div>
               </div>
-            )}
-          </CardContent>
+
+              {players.length > 0 && (
+                <div className="flex flex-col sm:flex-row gap-2 items-start sm:items-center pt-2 border-t">
+                  <span className="text-sm font-medium text-muted-foreground">
+                    Set All Buy-ins:
+                  </span>
+                  <div className="flex gap-2">
+                    <Input
+                      type="number"
+                      placeholder="Amount"
+                      value={universalBuyIn}
+                      onChange={(e) => setUniversalBuyIn(e.target.value)}
+                      onKeyPress={handleUniversalBuyInKeyPress}
+                      className="w-32 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      data-testid="input-universal-buyin"
+                    />
+                    <Button
+                      onClick={setAllBuyIns}
+                      variant="secondary"
+                      size="default"
+                      data-testid="button-set-all-buyins"
+                    >
+                      Set
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          )}
         </Card>
 
         {players.length > 0 && (
@@ -318,15 +569,17 @@ export default function PokerLedger() {
                           >
                             {player}
                           </span>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-6 w-6 opacity-60 hover:opacity-100"
-                            onClick={() => removePlayer(player)}
-                            data-testid={`button-remove-player-${player}`}
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </Button>
+                          {!isCompleted && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-6 w-6 opacity-60 hover:opacity-100"
+                              onClick={() => removePlayer(player)}
+                              data-testid={`button-remove-player-${player}`}
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </Button>
+                          )}
                         </div>
                       </TableHead>
                     ))}
@@ -340,14 +593,20 @@ export default function PokerLedger() {
                     <TableCell className="font-medium">Buy-In</TableCell>
                     {players.map((player) => (
                       <TableCell key={player} className="p-1">
-                        <Input
-                          type="number"
-                          value={buyIns[player] || ""}
-                          onChange={(e) => updateBuyIn(player, e.target.value)}
-                          placeholder="0"
-                          className="text-right h-8 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                          data-testid={`input-buyin-${player}`}
-                        />
+                        {isCompleted ? (
+                          <div className="text-right px-3 py-2" data-testid={`text-buyin-${player}`}>
+                            {buyIns[player] || 0}
+                          </div>
+                        ) : (
+                          <Input
+                            type="number"
+                            value={buyIns[player] || ""}
+                            onChange={(e) => updateBuyIn(player, e.target.value)}
+                            placeholder="0"
+                            className="text-right h-8 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            data-testid={`input-buyin-${player}`}
+                          />
+                        )}
                       </TableCell>
                     ))}
                     <TableCell className="text-right text-muted-foreground">
@@ -370,29 +629,37 @@ export default function PokerLedger() {
                             >
                               {getHandLabel(hand, index)}
                             </span>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-6 w-6 opacity-60 hover:opacity-100"
-                              onClick={() => removeHand(hand.id)}
-                              data-testid={`button-remove-row-${index}`}
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </Button>
+                            {!isCompleted && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-6 w-6 opacity-60 hover:opacity-100"
+                                onClick={() => removeHand(hand.id)}
+                                data-testid={`button-remove-row-${index}`}
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </Button>
+                            )}
                           </div>
                         </TableCell>
                         {players.map((player) => (
                           <TableCell key={player} className="p-1">
-                            <Input
-                              type="number"
-                              value={hand.results[player] || ""}
-                              onChange={(e) =>
-                                updateHandResult(hand.id, player, e.target.value)
-                              }
-                              placeholder="0"
-                              className="text-right h-8 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                              data-testid={`input-row-${index}-${player}`}
-                            />
+                            {isCompleted ? (
+                              <div className="text-right px-3 py-2" data-testid={`text-row-${index}-${player}`}>
+                                {hand.results[player] || 0}
+                              </div>
+                            ) : (
+                              <Input
+                                type="number"
+                                value={hand.results[player] || ""}
+                                onChange={(e) =>
+                                  updateHandResult(hand.id, player, e.target.value)
+                                }
+                                placeholder="0"
+                                className="text-right h-8 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                data-testid={`input-row-${index}-${player}`}
+                              />
+                            )}
                           </TableCell>
                         ))}
                         <TableCell
@@ -409,64 +676,66 @@ export default function PokerLedger() {
                     );
                   })}
                 </TableBody>
-                <TableFooter>
-                  <TableRow className="bg-muted/70 font-semibold">
-                    <TableCell>Total Net</TableCell>
-                    {players.map((player) => {
-                      const total = calculateTotal(player);
-                      return (
-                        <TableCell
-                          key={player}
-                          className={`text-right tabular-nums ${
-                            total > 0
-                              ? "text-green-600 dark:text-green-400"
-                              : total < 0
-                                ? "text-red-600 dark:text-red-400"
-                                : ""
-                          }`}
-                          data-testid={`text-total-${player}`}
-                        >
-                          {total >= 0 ? "+" : ""}
-                          {total.toFixed(2)}
-                        </TableCell>
-                      );
-                    })}
-                    <TableCell className="text-right text-muted-foreground">
-                      —
-                    </TableCell>
-                  </TableRow>
-                  <TableRow className="bg-muted/50 font-semibold">
-                    <TableCell>Net Profit/Loss</TableCell>
-                    {players.map((player) => {
-                      const netProfitLoss = calculateNetProfitLoss(player);
-                      return (
-                        <TableCell
-                          key={player}
-                          className={`text-right tabular-nums ${
-                            netProfitLoss > 0
-                              ? "text-green-600 dark:text-green-400"
-                              : netProfitLoss < 0
-                                ? "text-red-600 dark:text-red-400"
-                                : ""
-                          }`}
-                          data-testid={`text-profit-loss-${player}`}
-                        >
-                          {netProfitLoss >= 0 ? "+" : ""}
-                          {netProfitLoss.toFixed(2)}
-                        </TableCell>
-                      );
-                    })}
-                    <TableCell className="text-right text-muted-foreground">
-                      —
-                    </TableCell>
-                  </TableRow>
-                </TableFooter>
+                {isCompleted && (
+                  <TableFooter>
+                    <TableRow className="bg-muted/70 font-semibold">
+                      <TableCell>Total Net</TableCell>
+                      {players.map((player) => {
+                        const total = calculateTotal(player);
+                        return (
+                          <TableCell
+                            key={player}
+                            className={`text-right tabular-nums ${
+                              total > 0
+                                ? "text-green-600 dark:text-green-400"
+                                : total < 0
+                                  ? "text-red-600 dark:text-red-400"
+                                  : ""
+                            }`}
+                            data-testid={`text-total-${player}`}
+                          >
+                            {total >= 0 ? "+" : ""}
+                            {total.toFixed(2)}
+                          </TableCell>
+                        );
+                      })}
+                      <TableCell className="text-right text-muted-foreground">
+                        —
+                      </TableCell>
+                    </TableRow>
+                    <TableRow className="bg-muted/50 font-semibold">
+                      <TableCell>Net Profit/Loss</TableCell>
+                      {players.map((player) => {
+                        const netProfitLoss = calculateNetProfitLoss(player);
+                        return (
+                          <TableCell
+                            key={player}
+                            className={`text-right tabular-nums ${
+                              netProfitLoss > 0
+                                ? "text-green-600 dark:text-green-400"
+                                : netProfitLoss < 0
+                                  ? "text-red-600 dark:text-red-400"
+                                  : ""
+                            }`}
+                            data-testid={`text-profit-loss-${player}`}
+                          >
+                            {netProfitLoss >= 0 ? "+" : ""}
+                            {netProfitLoss.toFixed(2)}
+                          </TableCell>
+                        );
+                      })}
+                      <TableCell className="text-right text-muted-foreground">
+                        —
+                      </TableCell>
+                    </TableRow>
+                  </TableFooter>
+                )}
               </Table>
             </CardContent>
           </Card>
         )}
 
-        {players.length === 0 && (
+        {players.length === 0 && !isCompleted && (
           <Card>
             <CardContent className="py-12 text-center">
               <p
