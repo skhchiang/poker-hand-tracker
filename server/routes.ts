@@ -1,24 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { type GameState } from "@shared/schema";
-import { z } from "zod";
-
-const saveGameSchema = z.object({
-  title: z.string().min(1).max(255),
-  finalState: z.object({
-    players: z.array(z.string()),
-    buyIns: z.record(z.string(), z.number()),
-    hands: z.array(z.object({
-      id: z.string(),
-      type: z.enum(["hand", "buy-in"]),
-      results: z.record(z.string(), z.number()),
-    })),
-    totals: z.record(z.string(), z.number()),
-    profitLoss: z.record(z.string(), z.number()),
-    sessionStartTime: z.string(),
-  }),
-});
+import { type GameState, saveGameSchema, updateGameSchema } from "@shared/schema";
 
 export async function registerRoutes(
   httpServer: Server,
@@ -69,6 +52,54 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error saving game session:", error);
       res.status(500).json({ error: "Failed to save game session" });
+    }
+  });
+
+  // Update an existing game session
+  app.patch("/api/games/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid session ID" });
+      }
+
+      const parsed = updateGameSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid request body", details: parsed.error.errors });
+      }
+
+      const { title, finalState } = parsed.data;
+      const session = await storage.updateGameSession(id, title, finalState as GameState | undefined);
+      
+      if (!session) {
+        return res.status(404).json({ error: "Game session not found or already completed" });
+      }
+
+      res.json(session);
+    } catch (error) {
+      console.error("Error updating game session:", error);
+      res.status(500).json({ error: "Failed to update game session" });
+    }
+  });
+
+  // Complete a game session (mark as finished)
+  app.post("/api/games/:id/complete", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid session ID" });
+      }
+
+      const session = await storage.completeGameSession(id);
+      
+      if (!session) {
+        return res.status(404).json({ error: "Game session not found" });
+      }
+
+      res.json(session);
+    } catch (error) {
+      console.error("Error completing game session:", error);
+      res.status(500).json({ error: "Failed to complete game session" });
     }
   });
 

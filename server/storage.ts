@@ -2,11 +2,10 @@ import {
   type User, 
   type InsertUser, 
   type GameSession, 
-  type InsertGameSession,
   type GameData,
-  type InsertGameData,
   type GameState,
   type GameSessionWithData,
+  type SessionStatus,
   gameSessions,
   gameData,
 } from "@shared/schema";
@@ -20,6 +19,8 @@ export interface IStorage {
   createUser(user: InsertUser): Promise<User>;
   
   createGameSession(title: string, finalState: GameState): Promise<GameSession>;
+  updateGameSession(id: number, title?: string, finalState?: GameState): Promise<GameSession | undefined>;
+  completeGameSession(id: number): Promise<GameSession | undefined>;
   getAllGameSessions(): Promise<GameSessionWithData[]>;
   getGameSession(id: number): Promise<GameSessionWithData | undefined>;
   deleteGameSession(id: number): Promise<void>;
@@ -52,7 +53,7 @@ export class MemStorage implements IStorage {
   async createGameSession(title: string, finalState: GameState): Promise<GameSession> {
     const [session] = await db
       .insert(gameSessions)
-      .values({ title })
+      .values({ title, status: "active" })
       .returning();
     
     await db.insert(gameData).values({
@@ -61,6 +62,49 @@ export class MemStorage implements IStorage {
     });
 
     return session;
+  }
+
+  async updateGameSession(id: number, title?: string, finalState?: GameState): Promise<GameSession | undefined> {
+    const existing = await this.getGameSession(id);
+    if (!existing || existing.status === "completed") {
+      return undefined;
+    }
+
+    if (title) {
+      await db
+        .update(gameSessions)
+        .set({ title })
+        .where(eq(gameSessions.id, id));
+    }
+
+    if (finalState) {
+      await db
+        .update(gameData)
+        .set({ finalStateJson: finalState })
+        .where(eq(gameData.sessionId, id));
+    }
+
+    const [updatedSession] = await db
+      .select()
+      .from(gameSessions)
+      .where(eq(gameSessions.id, id));
+
+    return updatedSession;
+  }
+
+  async completeGameSession(id: number): Promise<GameSession | undefined> {
+    const existing = await this.getGameSession(id);
+    if (!existing) {
+      return undefined;
+    }
+
+    const [updatedSession] = await db
+      .update(gameSessions)
+      .set({ status: "completed" })
+      .where(eq(gameSessions.id, id))
+      .returning();
+
+    return updatedSession;
   }
 
   async getAllGameSessions(): Promise<GameSessionWithData[]> {

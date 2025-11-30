@@ -20,6 +20,7 @@ export type User = typeof users.$inferSelect;
 export const gameSessions = pgTable("game_sessions", {
   id: serial("id").primaryKey(),
   title: varchar("title", { length: 255 }).notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("active"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -43,6 +44,8 @@ export type GameSession = typeof gameSessions.$inferSelect;
 export type InsertGameData = z.infer<typeof insertGameDataSchema>;
 export type GameData = typeof gameData.$inferSelect;
 
+export type SessionStatus = "active" | "completed";
+
 export interface HandData {
   id: string;
   type: "hand" | "buy-in";
@@ -61,3 +64,35 @@ export interface GameState {
 export interface GameSessionWithData extends GameSession {
   gameData: GameData | null;
 }
+
+export const saveGameSchema = z.object({
+  title: z.string().min(1).max(255),
+  finalState: z.object({
+    players: z.array(z.string()),
+    buyIns: z.record(z.number()),
+    hands: z.array(z.object({
+      id: z.string(),
+      type: z.enum(["hand", "buy-in"]),
+      results: z.record(z.number()),
+    })),
+    totals: z.record(z.number()),
+    profitLoss: z.record(z.number()),
+    sessionStartTime: z.string(),
+  }),
+});
+
+export const updateGameSchema = z.object({
+  title: z.string().min(1).max(255).optional(),
+  finalState: z.object({
+    players: z.array(z.string()),
+    buyIns: z.record(z.number()),
+    hands: z.array(z.object({
+      id: z.string(),
+      type: z.enum(["hand", "buy-in"]),
+      results: z.record(z.number()),
+    })),
+    totals: z.record(z.number()),
+    profitLoss: z.record(z.number()),
+    sessionStartTime: z.string(),
+  }).optional(),
+});
