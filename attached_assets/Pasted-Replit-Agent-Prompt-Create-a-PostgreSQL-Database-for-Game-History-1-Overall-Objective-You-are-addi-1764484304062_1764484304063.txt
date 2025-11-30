@@ -1,0 +1,52 @@
+Replit Agent Prompt: Create a PostgreSQL Database for Game History
+1. Overall Objective
+You are adding a database to the Poker Hand Tracker application to save and view game session history. The goal is to create a PostgreSQL database, define the necessary table schemas, and build the functionality to save a completed game session to the database and then view it later in a read-only format.
+2. Feature Breakdown & App Flow
+The user flow for this feature will be:
+Saving a Game: After a game session is complete, the host will see a "Save Game" button. They will be prompted to enter a title for the session. Upon saving, the entire final state of the game (players, buy-ins, hand results, totals) is stored in the database.
+Viewing History: A new "History" button or link will be available. Clicking this will take the user to a list of all saved games.
+Viewing a Specific Game: Clicking on a specific game from the history list will display a detailed, read-only view of that game's final table, along with a summary of the results.
+You will implement this in three main parts:
+Database Setup: Define the PostgreSQL schema.
+Saving Logic: Implement the function to save a session.
+Viewing Logic: Create the components to list and display saved sessions.
+3. Helpful Context
+User Problem: All game data is currently lost when the app is closed. Users want to save their game history to review past sessions, track long-term performance, and maintain a permanent record.
+User Story: "As a host, I want to save a completed game session with a custom title, and then be able to view a list of my past games and open any of them to see the final results and table."
+Database Choice: The project will use Replit's built-in PostgreSQL database. You will need to write the necessary server-side code (e.g., in a Node.js/Express API) to interact with it.
+4. Specific Outputs, Constraints, and Implementation Notes
+Part 1: PostgreSQL Database Schema
+Define two tables:
+game_sessions table:
+id: SERIAL PRIMARY KEY (This is the hidden, system-generated unique ID).
+title: VARCHAR(255) (The user-generated title).
+created_at: TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP.
+game_data table:
+id: SERIAL PRIMARY KEY.
+session_id: INTEGER REFERENCES game_sessions(id) ON DELETE CASCADE.
+final_state_json: JSONB (This will store the entire game state as a single JSON object).
+Part 2: Saving a Game Session
+UI:
+Add a "Save Game" button to the main component.
+When clicked, show a simple prompt or modal asking the user for a "Session Title".
+Logic:
+Create a function handleSaveGame(title).
+Inside this function, construct a single JSON object containing the final state of the game. This object must include: players, buyIns, hands, and the calculated totals.
+Create an API endpoint (e.g., POST /api/games).
+This endpoint will first insert a new row into the game_sessions table with the provided title.
+It will then get the id of the newly created session.
+Finally, it will insert a new row into the game_data table, containing the session_id and the final_state_json object.
+Part 3: Viewing Game History
+History List View:
+Create a new component for the history page.
+Create an API endpoint (e.g., GET /api/games) that queries the game_sessions table and returns a list of all games, ordered by created_at descending.
+The list item for each game must display (from top to bottom):
+The created_at date (formatted nicely).
+The user-generated title.
+A list of the players who participated in that game (you will need to parse the final_state_json on the server or client to get this).
+Detailed Game View:
+When a user clicks on a game from the list, navigate to a new detailed view component.
+Create an API endpoint (e.g., GET /api/games/:id) that retrieves the final_state_json for the specified session_id.
+This component will receive the JSON data and use it to render the final game state.
+Summary Card: At the top of this view, display a "Summary" card. This card should list the players and their final "Total Net" earnings, sorted from highest earnings to lowest losses.
+Read-Only Table: Below the summary card, render the full game table exactly as it was when saved. All input fields should be disabled or replaced with static text (<td> instead of <input>) to make it read-only.

@@ -1,13 +1,28 @@
-import { type User, type InsertUser } from "@shared/schema";
+import { 
+  type User, 
+  type InsertUser, 
+  type GameSession, 
+  type InsertGameSession,
+  type GameData,
+  type InsertGameData,
+  type GameState,
+  type GameSessionWithData,
+  gameSessions,
+  gameData,
+} from "@shared/schema";
 import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { db } from "./db";
+import { eq, desc } from "drizzle-orm";
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  
+  createGameSession(title: string, finalState: GameState): Promise<GameSession>;
+  getAllGameSessions(): Promise<GameSessionWithData[]>;
+  getGameSession(id: number): Promise<GameSessionWithData | undefined>;
+  deleteGameSession(id: number): Promise<void>;
 }
 
 export class MemStorage implements IStorage {
@@ -32,6 +47,67 @@ export class MemStorage implements IStorage {
     const user: User = { ...insertUser, id };
     this.users.set(id, user);
     return user;
+  }
+
+  async createGameSession(title: string, finalState: GameState): Promise<GameSession> {
+    const [session] = await db
+      .insert(gameSessions)
+      .values({ title })
+      .returning();
+    
+    await db.insert(gameData).values({
+      sessionId: session.id,
+      finalStateJson: finalState,
+    });
+
+    return session;
+  }
+
+  async getAllGameSessions(): Promise<GameSessionWithData[]> {
+    const sessions = await db
+      .select()
+      .from(gameSessions)
+      .orderBy(desc(gameSessions.createdAt));
+
+    const sessionsWithData: GameSessionWithData[] = await Promise.all(
+      sessions.map(async (session) => {
+        const [data] = await db
+          .select()
+          .from(gameData)
+          .where(eq(gameData.sessionId, session.id));
+        return {
+          ...session,
+          gameData: data || null,
+        };
+      })
+    );
+
+    return sessionsWithData;
+  }
+
+  async getGameSession(id: number): Promise<GameSessionWithData | undefined> {
+    const [session] = await db
+      .select()
+      .from(gameSessions)
+      .where(eq(gameSessions.id, id));
+
+    if (!session) {
+      return undefined;
+    }
+
+    const [data] = await db
+      .select()
+      .from(gameData)
+      .where(eq(gameData.sessionId, session.id));
+
+    return {
+      ...session,
+      gameData: data || null,
+    };
+  }
+
+  async deleteGameSession(id: number): Promise<void> {
+    await db.delete(gameSessions).where(eq(gameSessions.id, id));
   }
 }
 
