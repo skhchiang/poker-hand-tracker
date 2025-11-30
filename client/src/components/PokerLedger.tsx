@@ -1,4 +1,5 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
+import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,13 +12,9 @@ import {
   TableRow,
   TableFooter,
 } from "@/components/ui/table";
-import { Plus, UserPlus, Trash2, DollarSign } from "lucide-react";
-
-interface HandData {
-  id: string;
-  type: "hand" | "buy-in";
-  results: Record<string, number>;
-}
+import { Plus, UserPlus, Trash2, DollarSign, History } from "lucide-react";
+import SaveGameDialog from "@/components/SaveGameDialog";
+import type { HandData, GameState } from "@shared/schema";
 
 export default function PokerLedger() {
   const [players, setPlayers] = useState<string[]>([]);
@@ -179,20 +176,54 @@ export default function PokerLedger() {
     return `Hand ${handNumber}`;
   };
 
+  const gameState: GameState = useMemo(() => {
+    const totals: Record<string, number> = {};
+    const profitLoss: Record<string, number> = {};
+
+    players.forEach((player) => {
+      totals[player] = calculateTotal(player);
+      profitLoss[player] = calculateNetProfitLoss(player);
+    });
+
+    return {
+      players,
+      buyIns,
+      hands,
+      totals,
+      profitLoss,
+      sessionStartTime: sessionStartTime.toISOString(),
+    };
+  }, [players, buyIns, hands, sessionStartTime, calculateTotal, calculateNetProfitLoss]);
+
+  const canSaveGame = players.length > 0;
+
   return (
     <div className="min-h-screen bg-background p-4 md:p-8">
       <div className="max-w-6xl mx-auto space-y-6">
         <Card>
           <CardHeader className="pb-4">
-            <CardTitle className="text-xl md:text-2xl font-semibold">
-              Poker Hand Tracker
-            </CardTitle>
-            <p
-              className="text-sm text-muted-foreground"
-              data-testid="text-session-timestamp"
-            >
-              Game Session: {formatTimestamp(sessionStartTime)}
-            </p>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div>
+                <CardTitle className="text-xl md:text-2xl font-semibold">
+                  Poker Hand Tracker
+                </CardTitle>
+                <p
+                  className="text-sm text-muted-foreground"
+                  data-testid="text-session-timestamp"
+                >
+                  Game Session: {formatTimestamp(sessionStartTime)}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <SaveGameDialog gameState={gameState} disabled={!canSaveGame} />
+                <Link href="/history">
+                  <Button variant="outline" data-testid="button-view-history">
+                    <History className="w-4 h-4 mr-2" />
+                    History
+                  </Button>
+                </Link>
+              </div>
+            </div>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex flex-col sm:flex-row gap-3">
