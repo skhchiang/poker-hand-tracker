@@ -20,7 +20,7 @@ export default function GameDetail() {
   const gameId = parseInt(params.id || "0", 10);
 
   const { data: session, isLoading, error } = useQuery<GameSessionWithData>({
-    queryKey: ["/api/games", gameId],
+    queryKey: [`/api/games/${gameId}`],
     enabled: !isNaN(gameId) && gameId > 0,
   });
 
