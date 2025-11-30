@@ -1,9 +1,9 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, Trash2, Calendar, Users } from "lucide-react";
+import { Plus, Trash2, Calendar, Users } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { GameSessionWithData, GameState } from "@shared/schema";
@@ -56,13 +56,14 @@ export default function History() {
   return (
     <div className="min-h-screen bg-background p-4 md:p-8">
       <div className="max-w-4xl mx-auto space-y-6">
-        <div className="flex items-center gap-4">
-          <Link href="/">
-            <Button variant="ghost" size="icon" data-testid="button-back-home">
-              <ArrowLeft className="w-5 h-5" />
+        <div className="flex items-center justify-between gap-4">
+          <h1 className="text-2xl font-semibold">Poker Hand Tracker</h1>
+          <Link href="/new">
+            <Button data-testid="button-new-game">
+              <Plus className="w-4 h-4 mr-2" />
+              New Game
             </Button>
           </Link>
-          <h1 className="text-2xl font-semibold">Game History</h1>
         </div>
 
         {isLoading ? (
@@ -134,10 +135,16 @@ export default function History() {
           </div>
         ) : (
           <Card>
-            <CardContent className="py-12 text-center">
+            <CardContent className="py-12 text-center space-y-4">
               <p className="text-muted-foreground" data-testid="text-no-history">
-                No saved games yet. Complete a game session and save it to see it here.
+                No saved games yet. Start a new game session to begin tracking.
               </p>
+              <Link href="/new">
+                <Button data-testid="button-start-first-game">
+                  <Plus className="w-4 h-4 mr-2" />
+                  Start Your First Game
+                </Button>
+              </Link>
             </CardContent>
           </Card>
         )}

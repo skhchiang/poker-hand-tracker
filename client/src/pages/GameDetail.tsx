@@ -84,8 +84,8 @@ export default function GameDetail() {
       <div className="min-h-screen bg-background p-4 md:p-8">
         <div className="max-w-6xl mx-auto space-y-6">
           <div className="flex items-center gap-4">
-            <Link href="/history">
-              <Button variant="ghost" size="icon" data-testid="button-back-history">
+            <Link href="/">
+              <Button variant="ghost" size="icon" data-testid="button-back-home">
                 <ArrowLeft className="w-5 h-5" />
               </Button>
             </Link>
@@ -96,9 +96,9 @@ export default function GameDetail() {
               <p className="text-muted-foreground">
                 The game session you're looking for doesn't exist or has been deleted.
               </p>
-              <Link href="/history">
-                <Button className="mt-4" data-testid="button-go-to-history">
-                  View History
+              <Link href="/">
+                <Button className="mt-4" data-testid="button-go-home">
+                  Go Home
                 </Button>
               </Link>
             </CardContent>
@@ -129,8 +129,8 @@ export default function GameDetail() {
     <div className="min-h-screen bg-background p-4 md:p-8">
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="flex items-center gap-4">
-          <Link href="/history">
-            <Button variant="ghost" size="icon" data-testid="button-back-history">
+          <Link href="/">
+            <Button variant="ghost" size="icon" data-testid="button-back-home">
               <ArrowLeft className="w-5 h-5" />
             </Button>
           </Link>

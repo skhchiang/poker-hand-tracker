@@ -10,8 +10,8 @@ import GameDetail from "@/pages/GameDetail";
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={PokerLedger} />
-      <Route path="/history" component={History} />
+      <Route path="/" component={History} />
+      <Route path="/new" component={PokerLedger} />
       <Route path="/game/:id" component={GameDetail} />
     </Switch>
   );

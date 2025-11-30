@@ -12,7 +12,7 @@ import {
   TableRow,
   TableFooter,
 } from "@/components/ui/table";
-import { Plus, UserPlus, Trash2, DollarSign, History } from "lucide-react";
+import { Plus, UserPlus, Trash2, DollarSign, ArrowLeft } from "lucide-react";
 import SaveGameDialog from "@/components/SaveGameDialog";
 import type { HandData, GameState } from "@shared/schema";
 
@@ -215,13 +215,13 @@ export default function PokerLedger() {
                 </p>
               </div>
               <div className="flex gap-2">
-                <SaveGameDialog gameState={gameState} disabled={!canSaveGame} />
-                <Link href="/history">
-                  <Button variant="outline" data-testid="button-view-history">
-                    <History className="w-4 h-4 mr-2" />
-                    History
+                <Link href="/">
+                  <Button variant="ghost" data-testid="button-back-home">
+                    <ArrowLeft className="w-4 h-4 mr-2" />
+                    Back
                   </Button>
                 </Link>
+                <SaveGameDialog gameState={gameState} disabled={!canSaveGame} />
               </div>
             </div>
           </CardHeader>
